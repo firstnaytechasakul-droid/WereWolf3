@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Werewolf Game Manager</title>
+    
+    <!-- Firebase SDK -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.23.0/firebase-app-compat.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.23.0/firebase-database-compat.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f0f23);
+            color: #fff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 30px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .header h1 {
+            font-size: 3em;
+            margin-bottom: 15px;
+            background: linear-gradient(45deg, #ff6b6b, #ffd93d, #6bcf7f);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .status {
+            text-align: center;
+            padding: 10px;
+            border-radius: 10px;
+            margin: 10px 0;
+        }
+
+        .status.connected {
+            background: rgba(108, 207, 127, 0.2);
+            border: 1px solid #6bcf7f;
+            color: #6bcf7f;
+        }
+
+        .status.disconnected {
+            background: rgba(255, 107, 107, 0.2);
+            border: 1px solid #ff6b6b;
+            color: #ff6b6b;
+        }
+
+        .time-indicator {
+            background: rgba(255, 217, 61, 0.3);
+            border: 2px solid #ffd93d;
+            color: #ffd93d;
+            padding: 15px;
+            border-radius: 15px;
+            text-align: center;
+            font-size: 1.5em;
+            font-weight: bold;
+            margin: 20px 0;
+        }
+
+        .time-indicator.night {
+            background: rgba(107, 107, 255, 0.3);
+            border-color: #6b6bff;
+            color: #6b6bff;
+        }
+
+        .main-menu {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .menu-card {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+            border: 2px solid transparent;
+        }
+
+        .menu-card:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .menu-card.player {
+            border-color: #4ecdc4;
+        }
+
+        .menu-card.admin {
+            border-color: #ff6b6b;
+        }
+
+        .menu-card h2 {
+            font-size: 2em;
+            margin-bottom: 15px;
+        }
+
+        .menu-card.player h2 {
+            color: #4ecdc4;
+        }
+
+        .menu-card.admin h2 {
+            color: #ff6b6b;
+        }
+
+        .menu-card p {
+            font-size: 1.1em;
+            opacity: 0.8;
+            line-height: 1.6;
+        }
+
+        .player-view, .admin-view {
+            display: none;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 40px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .input-section {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .player-input {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .player-input input {
+            padding: 15px 20px;
+            font-size: 18px;
+            border: none;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            min-width: 250px;
+            text-align: center;
+        }
+
+        .player-input input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .btn {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+            min-width: 150px;
+            margin: 5px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #4ecdc4, #44a08d);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(78, 205, 196, 0.4);
+        }
+
+        .btn-danger {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a52);
+            color: white;
+        }
+
+        .btn-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(255, 107, 107, 0.4);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .btn-warning {
+            background: linear-gradient(45deg, #ffd93d, #ff9a56);
+            color: #333;
+        }
+
+        .btn-warning:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(255, 217, 61, 0.4);
+        }
+
+        .ability-section {
+            text-align: center;
+            margin: 40px 0;
+        }
+
+        .ability-section h2 {
+            color: #4ecdc4;
+            margin-bottom: 20px;
+            font-size: 2.2em;
+        }
+
+        .ability-btn {
+            background: linear-gradient(45deg, #ffd93d, #ff9a56);
+            color: #333;
+            font-size: 24px;
+            font-weight: bold;
+            padding: 20px 40px;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 10px;
+            min-width: 200px;
+            box-shadow: 0 5px 15px rgba(255, 217, 61, 0.3);
+        }
+
+        .ability-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px rgba(255, 217, 61, 0.5);
+        }
+
+        .ability-btn:disabled {
+            background: #666;
+            color: #999;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .voting-section {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 30px;
+            border-radius: 20px;
+            margin: 30px 0;
+        }
+
+        .voting-section h2 {
+            color: #ff6b6b;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2em;
+        }
+
+        .players-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .player-card {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+        }
+
+        .player-card.current-player {
+            border-color: #4ecdc4;
+            background: rgba(78, 205, 196, 0.2);
+        }
+
+        .player-card h3 {
+            font-size: 1.3em;
+            margin-bottom: 15px;
+            color: #4ecdc4;
+        }
+
+        .vote-btn {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a52);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+
+        .vote-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(255, 107, 107, 0.4);
+        }
+
+        .vote-btn:disabled {
+            background: #666;
+            color: #999;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .vote-count {
+            background: rgba(255, 107, 107, 0.3);
+            border: 1px solid #ff6b6b;
+            border-radius: 20px;
+            padding: 5px 15px;
+            font-size: 14px;
+            margin-top: 10px;
+            display: inline-block;
+        }
+
+        .admin-panel {
+            background: rgba(255, 107, 107, 0.1);
+            padding: 30px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            border: 1px solid rgba(255, 107, 107, 0.3);
+        }
+
+        .admin-panel h2 {
+            color: #ff6b6b;
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 2em;
+        }
+
+        .admin-controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .notification {
+            background: rgba(78, 205, 196, 0.2);
+            border: 1px solid #4ecdc4;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 15px 0;
+            animation: slideIn 0.5s ease-out;
+        }
+
+        .notification.new {
+            background: rgba(255, 217, 61, 0.3);
+            border-color: #ffd93d;
+            box-shadow: 0 0 20px rgba(255, 217, 61, 0.5);
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .player-info {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        .player-name {
+            font-size: 1.8em;
+            color: #4ecdc4;
+            margin-bottom: 10px;
+        }
+
+        .back-btn {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            z-index: 1000;
+        }
+
+        .back-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .admin-password {
+            background: rgba(255, 107, 107, 0.2);
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .admin-password input {
+            padding: 12px 20px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            margin: 10px;
+            text-align: center;
+        }
+
+        .message-section {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 25px;
+            border-radius: 15px;
+            margin: 25px 0;
+        }
+
+        .message-section h3 {
+            color: #4ecdc4;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+
+        .message-input {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .message-input input {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+        }
+
+        .message-input input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .messages-list {
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 15px;
+        }
+
+        .message-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 4px solid #4ecdc4;
+        }
+
+        .message-item.admin {
+            border-left-color: #ff6b6b;
+        }
+
+        .message-header {
+            font-weight: bold;
+            font-size: 0.9em;
+            opacity: 0.8;
+            margin-bottom: 5px;
+        }
+
+        .empty-state {
+            text-align: center;
+            opacity: 0.7;
+            padding: 40px;
+        }
+
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(255, 217, 61, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(255, 217, 61, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(255, 217, 61, 0);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 2em;
+            }
+            
+            .menu-card {
+                padding: 30px 20px;
+            }
+            
+            .player-input {
+                flex-direction: column;
+            }
+            
+            .player-input input {
+                min-width: 200px;
+            }
+
+            .admin-controls {
+                grid-template-columns: 1fr;
+            }
+
+            .players-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .message-input {
+                flex-direction: column;
+            }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #4ecdc4;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Main Menu -->
+        <div id="mainMenu">
+            <div class="header">
+                <h1>🐺 Werewolf Game</h1>
+                <p>เกมหมาป่าออนไลน์สำหรับเล่นกับเพื่อน</p>
+                <div id="connectionStatus" class="status">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>กำลังเชื่อมต่อ Firebase...</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="main-menu">
+                <div class="menu-card player" onclick="showPlayerJoin()">
+                    <h2>👥 เข้าร่วมเกม</h2>
+                    <p>สำหรับผู้เล่นที่ต้องการเข้าร่วมเกมหมาป่า<br>
+                    ใส่ชื่อและเล่นได้เลย!</p>
+                </div>
+
+                <div class="menu-card admin" onclick="showAdminLogin()">
+                    <h2>🎮 แอดมิน</h2>
+                    <p>สำหรับผู้ดำเนินเกม (GM)<br>
+                    ดูการใช้ความสามารถและควบคุมเกม</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Player Join -->
+        <div id="playerJoin" class="player-view">
+            <button class="back-btn" onclick="backToMenu()">← กลับ</button>
+            
+            <div class="input-section">
+                <h2>👥 เข้าร่วมเกม</h2>
+                <p style="margin-bottom: 30px;">ใส่ชื่อของคุณเพื่อเข้าร่วมเกม</p>
+                
+                <div class="player-input">
+                    <input type="text" id="playerName" placeholder="ใส่ชื่อของคุณ" maxlength="20">
+                    <button class="btn btn-primary" onclick="joinGame()">เข้าร่วมเกม</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Player Game View -->
+        <div id="playerGame" class="player-view">
+            <button class="back-btn" onclick="leaveGame()">← ออกจากเกม</button>
+            
+            <div class="player-info">
+                <div class="player-name" id="currentPlayerName"></div>
+                <p>คุณได้เข้าร่วมเกมแล้ว!</p>
+                <div class="status connected">🟢 ออนไลน์</div>
+            </div>
+
+            <div id="timeDisplay" class="time-indicator">
+                ☀️ กลางวัน
+            </div>
+
+            <!-- Voting Section -->
+            <div class="voting-section">
+                <h2>🗳️ โหวต</h2>
+                <div id="playersVoting" class="players-grid">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>กำลังโหลดรายชื่อผู้เล่น...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ability Section -->
+            <div class="ability-section">
+                <h2>🔮 ใช้ความสามารถ</h2>
+                <p style="margin-bottom: 30px;">กดปุ่มด้านล่างเมื่อต้องการใช้ความสามารถ</p>
+                
+                <button class="ability-btn" id="abilityBtn" onclick="useAbility()">
+                    ✨ ใช้ความสามารถ
+                </button>
+                
+                <div id="abilityStatus" style="margin-top: 20px; font-size: 16px; opacity: 0.8;"></div>
+            </div>
+
+            <!-- Message Section for Players -->
+            <div class="message-section">
+                <h3>💬 ส่งข้อความหาแอดมิน</h3>
+                <div class="message-input">
+                    <input type="text" id="playerMessageInput" placeholder="พิมพ์ข้อความ..." maxlength="200">
+                    <button class="btn btn-primary" onclick="sendPlayerMessage()">ส่ง</button>
+                </div>
+                <div id="playerMessages" class="messages-list"></div>
+            </div>
+        </div>
+
+        <!-- Admin Login -->
+        <div id="adminLogin" class="admin-view">
+            <button class="back-btn" onclick="backToMenu()">← กลับ</button>
+            
+            <div class="admin-password">
+                <h2>🔐 เข้าสู่ระบบแอดมิน</h2>
+                <p style="margin-bottom: 20px;">ใส่รหัสผ่านแอดมิน</p>
+                
+                <input type="password" id="adminPass" placeholder="รหัสผ่านแอดมิน">
+                <br>
+                <button class="btn btn-danger" onclick="loginAdmin()">เข้าสู่ระบบ</button>
+            </div>
+        </div>
+
+        <!-- Admin Panel -->
+        <div id="adminPanel" class="admin-view">
+            <button class="back-btn" onclick="logoutAdmin()">← ออกจากระบบ</button>
+            
+            <div class="admin-panel">
+                <h2>🎮 แผงควบคุมแอดมิน</h2>
+                
+                <div class="admin-controls">
+                    <button class="btn btn-warning" id="toggleTimeBtn" onclick="toggleDayNight()">
+                        🌙 เปลี่ยนเป็นกลางคืน
+                    </button>
+                    <button class="btn btn-secondary" onclick="clearNotifications()">ล้างการแจ้งเตือน</button>
+                    <button class="btn btn-danger" onclick="clearVotes()">รีเซ็ตโหวต</button>
+                    <button class="btn btn-primary" onclick="resetGame()">รีเซ็ตเกม</button>
+                </div>
+
+                <div class="status connected">
+                    🟢 กำลังฟังการแจ้งเตือนแบบ Real-time
+                </div>
+
+                <!-- Voting Results -->
+                <div class="voting-section">
+                    <h2>📊 ผลโหวต</h2>
+                    <div id="adminVotingResults">
+                        <div class="empty-state">
+                            <p>ยังไม่มีการโหวต</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Messages Section for Admin -->
+                <div class="message-section">
+                    <h3>💬 ส่งข้อความหาผู้เล่น</h3>
+                    <div class="message-input">
+                        <input type="text" id="adminMessageInput" placeholder="พิมพ์ข้อความ..." maxlength="200">
+                        <button class="btn btn-primary" onclick="sendAdminMessage()">ส่งหาทุกคน</button>
+                    </div>
+                    <div id="adminMessages" class="messages-list"></div>
+                </div>
+
+                <div id="adminNotifications">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>กำลังโหลดข้อมูล...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDpepV_svPw8G1OTPRA2lDrR529_ldqO2g",
+            authDomain: "were-c782f.firebaseapp.com",
+            databaseURL: "https://were-c782f-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "were-c782f",
+            storageBucket: "were-c782f.firebasestorage.app",
+            messagingSenderId: "929279875762",
+            appId: "1:929279875762:web:e8d750ec3ecd42dc3cc7ab",
+            measurementId: "G-K89EPKWK2S"
+        };
+
+        // Initialize Firebase
+        let database = null;
+        let currentPlayer = null;
+        let adminListener = null;
+        let playersListener = null;
+        let votesListener = null;
+        let timeListener = null;
+        let messagesListener = null;
+        let isDay = true;
+
+        // Initialize Firebase when page loads
+        window.addEventListener('load', function() {
+            try {
+                firebase.initializeApp(firebaseConfig);
+                database = firebase.database();
+                
+                // Test connection
+                database.ref('.info/connected').on('value', function(snapshot) {
+                    const statusDiv = document.getElementById('connectionStatus');
+                    if (snapshot.val() === true) {
+                        statusDiv.className = 'status connected';
+                        statusDiv.innerHTML = '✅ เชื่อมต่อ Firebase สำเร็จ - พร้อมใช้งาน!';
+                        
+                        // Initialize game time if not exists
+                        database.ref('gameTime').once('value', function(snapshot) {
+                            if (!snapshot.exists()) {
+                                database.ref('gameTime').set({
+                                    isDay: true,
+                                    lastUpdate: new Date().toISOString()
+                                });
+                            }
+                        });
+                        
+                    } else {
+                        statusDiv.className = 'status disconnected';
+                        statusDiv.innerHTML = '❌ การเชื่อมต่อขาดหาย - กำลังพยายามเชื่อมต่อใหม่...';
+                    }
+                });
+                
+            } catch (error) {
+                document.getElementById('connectionStatus').className = 'status disconnected';
+                document.getElementById('connectionStatus').innerHTML = '❌ ไม่สามารถเชื่อมต่อ Firebase ได้: ' + error.message;
+            }
+        });
+
+        function showPlayerJoin() {
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('playerJoin').style.display = 'block';
+            document.getElementById('playerName').focus();
+        }
+
+        function showAdminLogin() {
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('adminLogin').style.display = 'block';
+            document.getElementById('adminPass').focus();
+        }
+
+        function backToMenu() {
+            // Stop all listeners
+            if (playersListener) playersListener.off();
+            if (votesListener) votesListener.off();
+            if (timeListener) timeListener.off();
+            if (messagesListener) messagesListener.off();
+            
+            document.querySelectorAll('.player-view, .admin-view').forEach(view => {
+                view.style.display = 'none';
+            });
+            document.getElementById('mainMenu').style.display = 'block';
+        }
+
+        function joinGame() {
+            const nameInput = document.getElementById('playerName');
+            const playerName = nameInput.value.trim();
+            
+            if (!playerName) {
+                alert('กรุณาใส่ชื่อของคุณ');
+                nameInput.focus();
+                return;
+            }
+
+            if (playerName.length > 20) {
+                alert('ชื่อต้องไม่เกิน 20 ตัวอักษร');
+                return;
+            }
+
+            // Create player
+            currentPlayer = {
+                id: Date.now(),
+                name: playerName,
+                abilityCount: 0,
+                online: true
+            };
+
+            // Save to Firebase
+            database.ref('players/' + currentPlayer.id).set(currentPlayer);
+
+            showPlayerGame(playerName);
+        }
+
+        function showPlayerGame(playerName) {
+            document.getElementById('playerJoin').style.display = 'none';
+            document.getElementById('playerGame').style.display = 'block';
+            document.getElementById('currentPlayerName').textContent = playerName;
+            
+            updateAbilityStatus();
+            startPlayerListeners();
+        }
+
+        function startPlayerListeners() {
+            // Listen for other players
+            playersListener
